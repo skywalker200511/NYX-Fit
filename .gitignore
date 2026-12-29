@@ -1,0 +1,15 @@
+**/node_modules/
+**/dist/
+**/dist-next/
+**/site-dist/
+**/.gradle/
+**/build/
+**/local.properties
+android-shell/www-current/
+android-shell/www/
+android-shell/android/app/src/main/assets/public/
+*.jks
+*.keystore
+*.idsig
+.env
+.env.*

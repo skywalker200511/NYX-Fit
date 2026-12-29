@@ -1,0 +1,6 @@
+{
+  "appId": "com.nyxfitness.tracker",
+  "appName": "NYX Fitness",
+  "webDir": "www-current",
+  "server": { "androidScheme": "https" }
+}

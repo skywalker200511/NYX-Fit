@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 280">
+  <rect width="880" height="280" rx="28" fill="#14111f"/>
+  <svg x="12" y="10" width="260" height="260" viewBox="0 0 512 512">
+    <circle cx="256" cy="256" r="190" fill="none" stroke="#302842" stroke-width="3"/>
+    <path d="M138 361V151H196L318 292V151H374V361H318L194 218V361Z" fill="#ab98ff"/>
+    <path d="M196 151 318 292V361L194 218V151Z" fill="#d4caff"/>
+    <defs><mask id="crescent"><circle cx="404" cy="139" r="42" fill="white"/><circle cx="418" cy="126" r="39" fill="black"/></mask></defs>
+    <circle cx="404" cy="139" r="42" fill="#d4caff" mask="url(#crescent)"/>
+  </svg>
+  <g fill="#e4dfff">
+    <path d="M314 199V64H350L425 149V64H461V199H427L350 112V199Z"/>
+    <path d="M484 64H528L568 121 610 64H655L586 156V199H549V156Z"/>
+    <path d="M667 64H711L749 111 787 64H831L771 131 831 199H787L749 151 711 199H667L727 131Z"/>
+  </g>
+  <text x="315" y="246" font-family="Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="11" fill="#ab98ff">FITNESS</text>
+</svg>
