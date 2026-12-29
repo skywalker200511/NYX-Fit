@@ -3,6 +3,8 @@ import * as ThreeModule from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { CARDIO_ACTIVITIES, getCardioActivity, emptyCardio, estimateCardio, validCardio, summarizeCardio } from './cardio.mjs';
+import { buildWorkoutDraft } from './workout-prefill.mjs';
 import {
   Home,
   Dumbbell,
@@ -36,6 +38,12 @@ import {
   YAxis,
   Tooltip,
 } from 'recharts';
+
+const makeCardioExercise = (activityId) => ({
+  id: `cardio-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  type: 'cardio', activityId, name: getCardioActivity(activityId).name,
+  muscle: null, sets: [], cardio: emptyCardio(),
+});
 
 // The website places the tracker in /app/ and the Android installer in /downloads/.
 const websiteApkUrl = !Capacitor.isNativePlatform() && /\/app\/(?:index\.html)?$/.test(window.location.pathname)
@@ -2014,8 +2022,55 @@ const MuscleMannequin3D = ({
 };
 
 const ignoreMuscleSelection = () => {};
+
+const CardioCard = ({ exercise, weight, started, onUpdate, onToggle, onRemove }) => {
+  const activity = getCardioActivity(exercise.activityId);
+  const data = exercise.cardio || emptyCardio();
+  const estimate = estimateCardio(activity.id, data, weight);
+  const distanceUnit = activity.unit === '100m' || activity.unit === '500m' ? 'm' : 'km';
+  const inputStyle = 'w-full mt-1 px-2.5 py-2 rounded-xl bg-[#151718] border border-white/[0.07] text-[14px] text-[#ECEAE4] disabled:opacity-60';
+  const field = (label, name, options = {}) => (
+    <label className="text-[11px] text-[#A6A1B5] min-w-0">{label}
+      <input className={inputStyle} aria-label={`${exercise.name} ${label}`} value={data[name] ?? ''}
+        disabled={data.completed} onChange={(event) => onUpdate(exercise.id, name, event.target.value)} {...options} />
+    </label>
+  );
+  return (
+    <div className="p-4 rounded-2xl bg-[#1B1D1F] border border-white/[0.06] space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div><h3 className="text-[15px] font-semibold">{exercise.name}</h3><span className="text-[11px] text-[#AB98FF]">Cardio</span></div>
+        <button type="button" onClick={onRemove} aria-label={`Remove ${exercise.name}`} className="p-2 text-[#8A8D8F] hover:text-[#C4746E]"><Trash2 size={16} /></button>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {field('Time (min)', 'duration', { type: 'number', inputMode: 'decimal', min: '0.1', step: 'any' })}
+        <label className="text-[11px] text-[#A6A1B5]">Effort
+          <select aria-label={`${exercise.name} effort`} className={inputStyle} value={data.effort} disabled={data.completed}
+            onChange={(event) => onUpdate(exercise.id, 'effort', event.target.value)}>
+            <option value="easy">Easy</option><option value="moderate">Moderate</option><option value="vigorous">Vigorous</option>
+          </select>
+        </label>
+        {activity.unit && activity.unit !== 'speed' && field(`Pace (${activity.unit}, mm:ss)`, 'pace', { type: 'text', inputMode: 'text' })}
+        {activity.unit === 'speed' && field('Speed (km/h)', 'speed', { type: 'number', inputMode: 'decimal', min: '0', step: 'any' })}
+        {activity.unit && field(`Distance (${distanceUnit})`, 'distance', { type: 'number', inputMode: 'decimal', min: '0', step: 'any',
+          value: data.pace || data.speed ? (estimate?.distanceKm == null ? '' : Math.round(estimate.distanceKm * (distanceUnit === 'm' ? 1000 : 1) * 100) / 100) : data.distance || '',
+          disabled: data.completed || Boolean(data.pace || data.speed) })}
+        {activity.incline && field('Incline (%)', 'incline', { type: 'number', inputMode: 'decimal', min: '0', max: '25', step: 'any' })}
+      </div>
+      {estimate && <div className="flex flex-wrap gap-2 text-[12px] text-[#D4CAFF]">
+        {estimate.distanceKm != null && <span className="rounded-lg bg-[#29233D] px-2.5 py-1.5">{distanceUnit === 'm' ? `${Math.round(estimate.distanceKm * 1000)} m` : `${estimate.distanceKm.toFixed(2)} km`}</span>}
+        {estimate.calories != null && <span className="rounded-lg bg-[#29233D] px-2.5 py-1.5">~{estimate.calories} kcal</span>}
+      </div>}
+      {started && <button type="button" onClick={onToggle} aria-pressed={Boolean(data.completed)}
+        className={`w-full py-2 rounded-xl text-[13px] font-semibold ${data.completed ? 'bg-[#AB98FF] text-[#171222]' : 'bg-[#29233D] text-[#D4CAFF]'}`}>
+        {data.completed ? 'Completed' : 'Complete cardio'}
+      </button>}
+    </div>
+  );
+};
+
 const WorkoutRecap = ({ session, previous, figureUrl, customModelUrl, onDone, onDelete }) => {
   const recap = session.recap?.version === 2 ? session.recap : buildWorkoutRecap(session, previous);
+  const cardio = (session.exercises || []).filter((exercise) => exercise.type === 'cardio');
   return (
     <div className="space-y-4">
       <section className="p-4 rounded-2xl bg-[#1B1D1F] border border-white/[0.06] space-y-4">
@@ -2042,6 +2097,15 @@ const WorkoutRecap = ({ session, previous, figureUrl, customModelUrl, onDone, on
           ))}
         </div>
       </section>
+      {cardio.length > 0 && <section className="p-4 rounded-2xl bg-[#1B1D1F] border border-white/[0.06] space-y-3">
+        <h3 className="text-[16px] font-semibold">Cardio</h3>
+        {cardio.map((entry, index) => <div key={entry.id || index} className="rounded-xl bg-[#151718] p-3">
+          <div className="text-[14px] font-medium">{entry.name}</div>
+          <div className="text-[12px] text-[#A6A1B5] mt-1">{entry.cardio.duration} min
+            {entry.cardio.distanceKm != null ? ` · ${Number(entry.cardio.distanceKm).toFixed(2)} km` : ''}
+            {entry.cardio.calories != null ? ` · ~${entry.cardio.calories} kcal` : ''}</div>
+        </div>)}
+      </section>}
       <section className="p-4 rounded-2xl bg-[#1B1D1F] border border-white/[0.06] space-y-3">
         <h3 className="text-[16px] font-semibold">Progress</h3>
         {!recap.previousDate ? <p className="text-[12px] text-[#8A8D8F]">First session of this workout</p>
@@ -2106,7 +2170,8 @@ const WorkoutCalendar = ({ sessions, onOpen }) => {
             <button key={session.id} type="button" onClick={() => onOpen(session.id)}
               className="w-full flex items-center justify-between text-left p-3 rounded-xl bg-[#151718] border border-white/[0.06]">
               <span><span className="block text-[14px] font-medium">{session.splitName}</span>
-                <span className="block text-[12px] text-[#8A8D8F]">{formatWorkoutDate(session.date)} · {metrics.sets} sets</span></span>
+                <span className="block text-[12px] text-[#8A8D8F]">{formatWorkoutDate(session.date)} · {metrics.sets} sets
+                  {summarizeCardio(session.exercises).count ? ` · ${summarizeCardio(session.exercises).minutes} min cardio` : ''}</span></span>
               <ChevronRight size={16} />
             </button>
           );
@@ -2587,6 +2652,9 @@ export default function App() {
   const [weightInput, setWeightInput] = useState('');
   const [showNewSplitSheet, setShowNewSplitSheet] = useState(false);
   const [newSplitName, setNewSplitName] = useState('');
+  const [newSplitKind, setNewSplitKind] = useState('strength');
+  const [newCardioActivity, setNewCardioActivity] = useState('walking');
+  const [showAddCardioSheet, setShowAddCardioSheet] = useState(false);
   const [showRenameSplitSheet, setShowRenameSplitSheet] = useState(false);
   const [renameSplitInput, setRenameSplitInput] = useState('');
   const [showAddExerciseSheet, setShowAddExerciseSheet] = useState(false);
@@ -2746,23 +2814,8 @@ export default function App() {
       setDraftExercises([]);
       return;
     }
-    setDraftExercises((prevDraft) => {
-      const prevById = new Map(prevDraft.map((ex) => [ex.id, ex]));
-      return split.exercises.map((ex) => {
-        const existing = prevById.get(ex.id);
-        if (existing) return existing;
-        return {
-          ...ex,
-          sets: (ex.sets?.length ? ex.sets.slice(0, 1) : [{ weight: '', reps: '' }]).map((st, idx) => ({
-            id: `${ex.id}-s-${idx}-${Date.now()}`,
-            weight: '',
-            reps: '',
-            completed: false,
-          })),
-        };
-      });
-    });
-  }, [activeSplitId, appData.splits]);
+    setDraftExercises((prevDraft) => buildWorkoutDraft(split, appData.sessions, prevDraft));
+  }, [activeSplitId, appData.splits, appData.sessions]);
 
   // Derived Metrics — Weeks start at Week 1 from first launch date
   const [localDayKey, setLocalDayKey] = useState(() => getLocalDayKey(new Date()));
@@ -2847,14 +2900,14 @@ export default function App() {
       return time >= weekInfo.weekStart.getTime() && time <= Date.now();
     });
     const metrics = getWorkoutMetrics(sessions.flatMap((session) => session.exercises || []));
-    return { ...metrics, workouts: sessions.length };
+    return { ...metrics, workouts: sessions.length, cardio: summarizeCardio(sessions.flatMap((session) => session.exercises || [])) };
   }, [appData.sessions, weekInfo.weekStart]);
 
   // All unique exercise names across history for Stats selector
   const allExerciseNames = useMemo(() => {
     const set = new Set();
-    appData.sessions.forEach((s) => s.exercises.forEach((e) => set.add(e.name)));
-    appData.splits.forEach((sp) => sp.exercises.forEach((e) => set.add(e.name)));
+    appData.sessions.forEach((s) => s.exercises.forEach((e) => { if (e.type !== 'cardio') set.add(e.name); }));
+    appData.splits.forEach((sp) => sp.exercises.forEach((e) => { if (e.type !== 'cardio') set.add(e.name); }));
     return Array.from(set);
   }, [appData.sessions, appData.splits]);
 
@@ -2900,6 +2953,31 @@ export default function App() {
         };
       })
     );
+  };
+
+  const updateCardio = (exId, field, value) => {
+    setDraftExercises((prev) => prev.map((ex) => ex.id === exId
+      ? { ...ex, cardio: { ...ex.cardio,
+        ...((field === 'pace' || field === 'speed') && value ? { distance: '' } : {}),
+        ...(field === 'distance' && value ? { pace: '', speed: '' } : {}), [field]: value } } : ex));
+  };
+
+  const toggleCardioComplete = (ex) => {
+    if (!workoutStartedAt) return;
+    if (!ex.cardio?.completed && !validCardio(ex.cardio, ex.activityId)) {
+      showToast('Enter a valid duration and metrics');
+      return;
+    }
+    updateCardio(ex.id, 'completed', !ex.cardio?.completed);
+  };
+
+  const handleAddCardio = () => {
+    if (!activeSplitId) return;
+    const exercise = makeCardioExercise(newCardioActivity);
+    setAppData((prev) => ({ ...prev, splits: prev.splits.map((sp) => sp.id === activeSplitId
+      ? { ...sp, exercises: [...(sp.exercises || []), exercise] } : sp) }));
+    setShowAddCardioSheet(false);
+    showToast(`Added ${exercise.name}`);
   };
 
   const toggleSetComplete = (exIdx, setIdx) => {
@@ -3022,16 +3100,17 @@ export default function App() {
   };
 
   const handleCreateSplit = () => {
-    const trimmed = newSplitName.trim();
+    const trimmed = newSplitName.trim() || (newSplitKind === 'cardio' ? getCardioActivity(newCardioActivity).name : '');
     if (!trimmed) return;
     const newId = `split-${Date.now()}`;
     const newSplit = {
       id: newId,
       name: trimmed,
-      exercises: [],
+      exercises: newSplitKind === 'cardio' ? [makeCardioExercise(newCardioActivity)] : [],
       createdAt: new Date().toISOString(),
     };
     setNewSplitName('');
+    setNewSplitKind('strength');
     setShowNewSplitSheet(false);
     setAppData((prev) => ({
       ...prev,
@@ -3074,8 +3153,15 @@ export default function App() {
 
     const loggedExercises = draftExercises
       .map((ex) => {
+        if (ex.type === 'cardio') {
+          if (!ex.cardio?.completed || !validCardio(ex.cardio, ex.activityId)) return null;
+          const estimate = estimateCardio(ex.activityId, ex.cardio, latestWeight || appData.profile?.startingWeight);
+          return { id: ex.id, type: 'cardio', activityId: ex.activityId, name: ex.name, muscle: null, sets: [],
+            cardio: { ...ex.cardio, ...estimate, completed: true } };
+        }
         const chosenSets = ex.sets.filter((s) => s.completed);
         return {
+          id: ex.id,
           name: ex.name,
           muscle: ex.muscle,
           sets: chosenSets.map((s) => ({
@@ -3085,10 +3171,10 @@ export default function App() {
           })),
         };
       })
-      .filter((ex) => ex.sets.length > 0);
+      .filter((ex) => ex && (ex.type === 'cardio' || ex.sets.length > 0));
 
     if (loggedExercises.length === 0) {
-      showToast('Log at least one set first');
+      showToast('Complete at least one set or cardio activity first');
       return;
     }
 
@@ -3106,8 +3192,9 @@ export default function App() {
     const nextTemplateExercises = draftExercises.map((ex) => ({
       id: ex.id,
       name: ex.name,
+      ...(ex.type === 'cardio' ? { type: 'cardio', activityId: ex.activityId, cardio: emptyCardio() } : {}),
       muscle: ex.muscle,
-      sets: [{ weight: '', reps: '' }],
+      sets: ex.type === 'cardio' ? [] : [{ weight: '', reps: '' }],
     }));
 
     setAppData((prev) => ({
@@ -3448,19 +3535,21 @@ export default function App() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => setShowNewSplitSheet(true)}
+                          onClick={() => { setNewSplitKind('strength'); setShowNewSplitSheet(true); }}
                           className="w-full py-3.5 rounded-2xl bg-[#C4B6FF] text-[#0E0F10] text-[14px] font-semibold hover:bg-[#D9D0FF] transition-colors flex items-center justify-center gap-2"
                         >
                           <Plus className="w-4 h-4" />
                           <span>Add Workout</span>
                         </button>
+                        <button type="button" onClick={() => { setNewSplitKind('cardio'); setShowNewSplitSheet(true); }}
+                          className="w-full py-3 rounded-2xl bg-[#29233D] text-[#D4CAFF] text-[14px] font-semibold">Add Cardio Workout</button>
                       </div>
                     ) : (
                       <>
                         <div className="space-y-2.5">
                           {appData.splits.map((split) => {
                             const uniqueMuscles = Array.from(
-                              new Set(split.exercises.map((e) => e.muscle))
+                              new Set(split.exercises.map((e) => e.muscle).filter(Boolean))
                             ).slice(0, 3);
                             return (
                               <div
@@ -3495,12 +3584,14 @@ export default function App() {
 
                         <button
                           type="button"
-                          onClick={() => setShowNewSplitSheet(true)}
+                          onClick={() => { setNewSplitKind('strength'); setShowNewSplitSheet(true); }}
                           className="w-full py-3.5 rounded-2xl bg-[#C4B6FF] text-[#0E0F10] text-[14px] font-semibold hover:bg-[#D9D0FF] transition-colors flex items-center justify-center gap-2"
                         >
                           <Plus className="w-4 h-4" />
                           <span>Add Workout</span>
                         </button>
+                        <button type="button" onClick={() => { setNewSplitKind('cardio'); setShowNewSplitSheet(true); }}
+                          className="w-full py-3 rounded-2xl bg-[#29233D] text-[#D4CAFF] text-[14px] font-semibold">Add Cardio Workout</button>
                       </>
                     )}
                   </div>
@@ -3568,9 +3659,15 @@ export default function App() {
                           >
                             + Add Exercise
                           </button>
+                          <button type="button" onClick={() => setShowAddCardioSheet(true)}
+                            className="ml-2 px-4 py-2 rounded-full bg-[#29233D] text-[#D4CAFF] text-[13px] font-medium">+ Add Cardio</button>
                         </div>
                       ) : (
-                        draftExercises.map((ex, exIdx) => (
+                        draftExercises.map((ex, exIdx) => ex.type === 'cardio' ? (
+                          <CardioCard key={ex.id} exercise={ex} weight={latestWeight || appData.profile?.startingWeight}
+                            started={Boolean(workoutStartedAt)} onUpdate={updateCardio}
+                            onToggle={() => toggleCardioComplete(ex)} onRemove={() => removeExerciseFromSplit(ex.id)} />
+                        ) : (
                           <div
                             key={ex.id}
                             className="p-4 rounded-2xl bg-[#1B1D1F] border border-white/[0.06]"
@@ -3718,6 +3815,8 @@ export default function App() {
                           <Plus className="w-4 h-4 text-[#8A8D8F]" />
                           <span>Add Exercise</span>
                         </button>
+                        <button type="button" onClick={() => setShowAddCardioSheet(true)}
+                          className="w-full py-3 rounded-2xl bg-[#29233D] border border-[#AB98FF]/20 text-[#D4CAFF] text-[13px] font-medium">+ Add Cardio</button>
 
                         <button
                           type="button"
@@ -3772,6 +3871,13 @@ export default function App() {
                     ))}
                   </div>
                 </section>
+                {weeklyStats.cardio.count > 0 && <section className="p-4 rounded-2xl bg-[#1B1D1F] border border-white/[0.06] space-y-3">
+                  <h2 className="text-[16px] font-semibold">Weekly cardio</h2>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[[ 'Time', `${Math.round(weeklyStats.cardio.minutes)} min` ], [ 'Estimated energy', `~${weeklyStats.cardio.calories} kcal` ]].map(([label, value]) =>
+                      <div key={label} className="rounded-xl bg-[#151718] p-2.5"><div className="text-[11px] text-[#8A8D8F]">{label}</div><div className="text-[14px] font-mono mt-1">{value}</div></div>)}
+                  </div>
+                </section>}
                 <section className="p-4 rounded-2xl bg-[#1B1D1F] border border-white/[0.06] space-y-3">
                   <h2 className="text-[16px] font-semibold">Weekly sets</h2>
                   {MUSCLE_GROUPS.map((muscle) => {
@@ -4082,7 +4188,7 @@ export default function App() {
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="font-hubot text-[17px] font-semibold text-[#ECEAE4]">
-                  New Workout
+                  {newSplitKind === 'cardio' ? 'New Cardio Workout' : 'New Workout'}
                 </h3>
                 <button
                   type="button"
@@ -4093,6 +4199,12 @@ export default function App() {
                 </button>
               </div>
 
+              {newSplitKind === 'cardio' && <label className="block text-[12px] text-[#A6A1B5] mb-4">Activity
+                <select value={newCardioActivity} onChange={(e) => setNewCardioActivity(e.target.value)} aria-label="Cardio activity"
+                  className="w-full mt-1 px-4 py-3 rounded-2xl bg-[#1B1D1F] border border-white/[0.08] text-[14px] text-[#ECEAE4]">
+                  {CARDIO_ACTIVITIES.map((activity) => <option key={activity.id} value={activity.id}>{activity.name}</option>)}
+                </select>
+              </label>}
               <input
                 type="text"
                 aria-label="Workout name"
@@ -4158,6 +4270,27 @@ export default function App() {
               >
                 Save Name
               </button>
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================ */}
+        {/* BOTTOM SHEET: ADD CARDIO                                        */}
+        {/* ================================================================ */}
+        {showAddCardioSheet && (
+          <div className="fixed inset-0 z-50 pointer-events-auto flex items-end justify-center bg-black/60" onClick={() => setShowAddCardioSheet(false)}>
+            <div className="w-full max-w-[430px] p-5 pb-7 rounded-t-3xl bg-[#151718] border-t border-white/[0.08] space-y-4" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-between">
+                <h3 className="font-hubot text-[17px] font-semibold">Add Cardio</h3>
+                <button type="button" aria-label="Close" onClick={() => setShowAddCardioSheet(false)} className="p-2 text-[#8A8D8F]"><X size={18} /></button>
+              </div>
+              <label className="block text-[12px] text-[#A6A1B5]">Activity
+                <select value={newCardioActivity} onChange={(e) => setNewCardioActivity(e.target.value)} aria-label="Cardio activity"
+                  className="w-full mt-1 px-4 py-3 rounded-2xl bg-[#1B1D1F] border border-white/[0.08] text-[14px] text-[#ECEAE4]">
+                  {CARDIO_ACTIVITIES.map((activity) => <option key={activity.id} value={activity.id}>{activity.name}</option>)}
+                </select>
+              </label>
+              <button type="button" onClick={handleAddCardio} className="w-full py-3.5 rounded-2xl bg-[#C4B6FF] text-[#0E0F10] text-[14px] font-semibold">Add Cardio</button>
             </div>
           </div>
         )}

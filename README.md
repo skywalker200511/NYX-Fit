@@ -29,3 +29,13 @@ Install JDK 17 and Android SDK platform 34 with build tools 34.0.0. From `androi
 The release APK is unsigned until signed with the project's private release key. Keep that key and its password private and use the same key for future updates.
 
 Workout data is stored on each device and does not sync between installations.
+
+## Updating without losing workouts
+
+For the web tracker, open the same Vercel address and refresh after deployment. Browser data belongs to that address. Changing the address or clearing site data will not carry it over.
+
+For Android, download the new APK and install it over the existing NYX app. Do not uninstall the old app first. Version 1.1 uses the same application ID and release signing key as version 1.0, with a higher version code.
+
+## Cardio estimates
+
+Distance is calculated from time and pace or speed, or entered directly. Calorie estimates use the latest saved body weight and activity effort. Walking and running with a suitable speed and nonnegative incline use a treadmill oxygen-cost equation. Other estimates use activity values from the [2024 Adult Compendium](https://pacompendium.com/). Estimates include resting energy and vary between individuals.
