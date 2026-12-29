@@ -54,3 +54,8 @@ test('upper traps extend down both sides of the front neck', () => {
   assert.equal(classify(0.025, 0.92, 0.06, 1), -1);
   assert.equal(classify(0.145, 0.81, 0.03, 1), MUSCLE_GROUPS.indexOf('Shoulders'));
 });
+test('quads stay on the thighs and avoid the central groin', () => {
+  assert.equal(classify(0.01, 0.53, 0.04, 1), -1);
+  assert.equal(classify(0.075, 0.51, 0.04, 1), MUSCLE_GROUPS.indexOf('Quads'));
+  assert.equal(classify(-0.06, 0.42, 0.03, 1), MUSCLE_GROUPS.indexOf('Quads'));
+});

@@ -1,5 +1,5 @@
-const CACHE = 'sable-app-643ead93f09b';
-const FILES = ["./apple-touch-icon.png","./assets/anatomical_figure-BtE2bhNl.glb","./assets/index-Bg-AkG8v.css","./assets/index-D7y6h5xK.js","./assets/web-AV5XVYi1.js","./icon-192.png","./icon-512.png","./index.html","./manifest.webmanifest","./nyx-icon.svg","./nyx-wordmark.svg"];
+const CACHE = 'sable-app-926b20a19cc2';
+const FILES = ["./apple-touch-icon.png","./assets/anatomical_figure-BtE2bhNl.glb","./assets/index-BG1D6ISy.css","./assets/index-Cbny-zxE.js","./assets/web-Ci-WJJDD.js","./icon-192.png","./icon-512.png","./index.html","./manifest.webmanifest","./nyx-icon.svg","./nyx-wordmark.svg"];
 const urls = FILES.map((path) => new URL(path, self.registration.scope).href);
 const indexUrl = new URL('./index.html', self.registration.scope).href;
 

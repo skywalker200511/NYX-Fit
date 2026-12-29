@@ -6,9 +6,9 @@ import { runInNewContext } from 'node:vm';
 const source = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const groups = source.slice(source.indexOf('const MUSCLE_GROUPS ='), source.indexOf('const WEEKLY_TARGETS ='));
 const logic = source.slice(source.indexOf('// Daily muscle heatmap'), source.indexOf('const matchMeshNameToMuscle ='));
-const { getLocalDayKey, getMuscleStatus, getDailyMuscleSets } = runInNewContext(
-  groups + '\n' + logic + '\n;({ getLocalDayKey, getMuscleStatus, getDailyMuscleSets })',
-  { Date }
+const { getLocalDayKey, getMuscleStatus, getDailyMuscleSets, getFigureMuscleDay } = runInNewContext(
+  groups + '\n' + logic + '\n;({ getLocalDayKey, getMuscleStatus, getDailyMuscleSets, getFigureMuscleDay })',
+  { Date, inferMuscleFromExerciseName: () => null }
 );
 const today = new Date(2026, 11, 29, 12).toISOString();
 const yesterday = new Date(2026, 11, 28, 23, 59).toISOString();
@@ -19,6 +19,16 @@ test('thresholds are neutral, green, orange and red', () => {
   for (const [n, level] of [[0,'neutral'],[1,'green'],[2,'orange'],[3,'red'],[4,'red'],[12,'red']]) {
     assert.equal(getMuscleStatus(n).level, level);
   }
+});
+test('figure retains the latest trained day after midnight and prioritizes today', () => {
+  const sessions = [{ date: yesterday, exercises: [{ muscle: 'chest', sets: sets(3) }] }];
+  let figure = getFigureMuscleDay(sessions, [], day, false);
+  assert.equal(figure.day, getLocalDayKey(yesterday));
+  assert.equal(figure.counts.Chest, 3);
+  figure = getFigureMuscleDay(sessions, [{ muscle: 'quad', sets: [{ completed: true, completedAt: today }] }], day, true);
+  assert.equal(figure.day, day);
+  assert.equal(figure.counts.Quads, 1);
+  assert.equal(figure.counts.Chest, 0);
 });
 test('counts each muscle separately across today’s saved sessions', () => {
   const counts = getDailyMuscleSets([

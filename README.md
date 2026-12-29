@@ -18,7 +18,7 @@ From the repository root, run `python -m http.server 8080 --directory website` a
 
 ## Build the tracker and landing page
 
-From `tracker/`, run `npm ci`, `npm test`, `npm run build -- --outDir dist-next`, then `npx vite build --config site/vite.config.js`.
+From `tracker/`, run `npm ci`, `npm test`, `npm run build -- --outDir dist-next --emptyOutDir`, then `npx vite build --config site/vite.config.js`. The tracker build generates its offline worker automatically.
 
 Copy `dist-next/` into `website/app/` and `site-dist/` into `website/`, keeping the Android installer at `website/downloads/NYX-Fitness-Android.apk`.
 
@@ -34,8 +34,12 @@ Workout data is stored on each device and does not sync between installations.
 
 For the web tracker, open the same Vercel address and refresh after deployment. Browser data belongs to that address. Changing the address or clearing site data will not carry it over.
 
-For Android, download the new APK and install it over the existing NYX app. Do not uninstall the old app first. Version 1.1 uses the same application ID and release signing key as version 1.0, with a higher version code.
+For Android, download the new APK and install it over the existing NYX app. Do not uninstall the old app first. Version 1.3 uses the same application ID and release signing key as earlier NYX releases, with a higher version code.
 
 ## Cardio estimates
 
 Distance is calculated from time and speed, or entered directly. Walking, running, hiking and cycling use km/h. Swimming and rowing use minutes per 100 m and 500 m respectively. Older pace entries remain readable. Calorie estimates use the latest saved body weight and activity effort. Walking and running with a suitable speed and nonnegative incline use a treadmill oxygen-cost equation. Other estimates use activity values from the [2024 Adult Compendium](https://pacompendium.com/). Estimates include resting energy and vary between individuals.
+
+The home heart shows progress toward an illustrative weekly energy goal for ages 19–78. It uses the midpoint of the two [Mifflin–St Jeor resting-energy equations](https://pubmed.ncbi.nlm.nih.gov/2305711/), with a 4-MET, 150-minute weekly reference. It is a display estimate, not a medical limit. The time-based fallback uses daily minutes for users under 18 and weekly moderate-equivalent minutes otherwise. The reference activity durations follow the [CDC activity guidelines](https://www.cdc.gov/physical-activity/media/pdfs/Physical_Activity_Guidelines_2nd_edition.pdf).
+
+The figure shows today's completed sets, or the most recent training day if today has none. Its key identifies the displayed date and the green, orange and red set thresholds. NYX uses the bundled figure by default. A previously saved custom figure remains available in Settings.

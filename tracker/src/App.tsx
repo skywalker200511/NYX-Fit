@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useId } from 'react';
 import * as ThreeModule from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { CARDIO_ACTIVITIES, getCardioActivity, emptyCardio, estimateCardio, validCardio, summarizeCardio, displaySpeed } from './cardio.mjs';
 import { buildWorkoutDraft } from './workout-prefill.mjs';
+import { cardioGoal } from './cardio-goal.mjs';
 import {
   Home,
   Dumbbell,
@@ -270,6 +271,26 @@ const FITNESS_GOALS = [
 const getGoalLabel = (goalId) =>
   FITNESS_GOALS.find((g) => g.id === goalId)?.label || 'General Fitness';
 
+function HeartMeter({ progress }) {
+  const id = useId().replace(/:/g, '');
+  const outline = 'M24 42 7.5 25.5C-3 14.7 10.5 2 20 10.5L24 14l4-3.5C37.5 2 51 14.7 40.5 25.5Z';
+  const fillY = 44 - Math.max(0, Math.min(1, progress)) * 40;
+  return <svg className="nyx-heart-meter" viewBox="0 0 48 48" aria-hidden="true">
+    <defs>
+      <clipPath id={`${id}-clip`}><path d={outline} /></clipPath>
+      <linearGradient id={`${id}-fill`} x1="0" y1="1" x2="1" y2="0">
+        <stop stopColor="#7760D3" /><stop offset="1" stopColor="#D3C6FF" />
+      </linearGradient>
+    </defs>
+    <path d={outline} fill="#29233D" />
+    <g clipPath={`url(#${id}-clip)`}>
+      <rect x="0" y={fillY} width="48" height={48 - fillY} fill={`url(#${id}-fill)`} />
+      {progress > 0 && <path d={`M0 ${fillY}H48`} stroke="#E2DAFF" strokeWidth="1" opacity="0.8" />}
+    </g>
+    <path d={outline} fill="none" stroke="#B6A4FF" strokeWidth="1.7" strokeLinejoin="round" />
+  </svg>;
+}
+
 // ============================================================================
 // DATE & TRAINING HELPERS
 // ============================================================================
@@ -331,29 +352,53 @@ const getMuscleStatus = (sets) => {
 const getDailyMuscleSets = (sessions, draftExercises, dayKey, includeDraft) => {
   const counts = Object.fromEntries(MUSCLE_GROUPS.map((muscle) => [muscle, 0]));
   const addSet = (muscle, date) => {
-    if (Object.prototype.hasOwnProperty.call(counts, muscle) && getLocalDayKey(date) === dayKey) {
-      counts[muscle] += 1;
+    const key = String(muscle || '').trim().toLowerCase();
+    const normalized = MUSCLE_GROUPS.find((group) => group.toLowerCase() === key) ||
+      ({ back: 'Lats', lat: 'Lats', quad: 'Quads', hamstring: 'Hamstrings', calf: 'Calves',
+        trap: 'Traps', glute: 'Glutes', abdominals: 'Abs', core: 'Abs', 'upper back': 'Lats' })[key];
+    if (normalized && getLocalDayKey(date) === dayKey) {
+      counts[normalized] += 1;
     }
   };
   (sessions || []).forEach((session) => {
     (session.exercises || []).forEach((exercise) => {
       (exercise.sets || []).forEach((set) => {
-        if (set.completed !== false) addSet(exercise.muscle, set.completedAt || session.date);
+        if (set.completed !== false) addSet(exercise.muscle || inferMuscleFromExerciseName(exercise.name), set.completedAt || session.date);
       });
     });
   });
   if (includeDraft) {
     (draftExercises || []).forEach((exercise) => {
       (exercise.sets || []).forEach((set) => {
-        if (set.completed) addSet(exercise.muscle, set.completedAt || dayKey);
+        if (set.completed) addSet(exercise.muscle || inferMuscleFromExerciseName(exercise.name), set.completedAt || dayKey);
       });
     });
   }
   return counts;
 };
 
+// Keep the most recent training day visible after midnight until new sets
+// are logged. The date shown beside the legend identifies the displayed day.
+const getFigureMuscleDay = (sessions, draft, today, includeDraft) => {
+  const current = getDailyMuscleSets(sessions, draft, today, includeDraft);
+  if (Object.values(current).some(Boolean)) return { day: today, counts: current };
+  const days = new Set();
+  (sessions || []).forEach((session) => (session.exercises || []).forEach((exercise) => {
+    (exercise.sets || []).forEach((set) => {
+      const day = getLocalDayKey(set.completedAt || session.date);
+      if (set.completed !== false && day && day <= today) days.add(day);
+    });
+  }));
+  for (const day of [...days].sort().reverse()) {
+    const counts = getDailyMuscleSets(sessions, [], day, false);
+    if (Object.values(counts).some(Boolean)) return { day, counts };
+  }
+  return { day: today, counts: current };
+};
+
 const matchMeshNameToMuscle = (name = '') => {
   const n = name.toLowerCase();
+  if (n.includes('biceps_femoris') || n.includes('biceps femoris')) return 'Hamstrings';
   if (n.includes('pec') || n.includes('chest')) return 'Chest';
   if (n.includes('delt') || n.includes('shoulder')) return 'Shoulders';
   if (n.includes('bicep')) return 'Biceps';
@@ -398,7 +443,11 @@ const classifyAnatomicalPoint = (nx, ny, nz, normalZ = 0) => {
   if (!front && ny >= 0.585 && ny < 0.72 && x < 0.075) return group('Lower Back');
   if (front && ny >= 0.59 && ny < 0.756 && x < 0.105) return group('Abs');
   if (!front && ny >= 0.49 && ny < 0.595 && x < 0.12) return group('Glutes');
-  if (ny >= 0.34 && ny < 0.54 && x < 0.125) return group(front ? 'Quads' : 'Hamstrings');
+  if (ny >= 0.34 && ny < 0.54 && x < 0.125) {
+    // Keep the groin neutral as the quadriceps narrow toward the hip.
+    if (front && x < Math.max(0.012, (ny - 0.47) * 0.85)) return -1;
+    return group(front ? 'Quads' : 'Hamstrings');
+  }
   if (ny >= 0.075 && ny < 0.30 && x < 0.115) return group('Calves');
   return -1;
 };
@@ -689,6 +738,7 @@ const createInitialLocalData = () => ({
   sessions: [],
   weightLogs: [],
   activeWorkout: null,
+  customModelEnabled: false,
   reminder: { enabled: false, time: '', lastNotifiedDay: null },
 });
 
@@ -760,6 +810,7 @@ const loadLocalData = () => {
       sessions: Array.isArray(parsed?.sessions) ? parsed.sessions : [],
       weightLogs: Array.isArray(parsed?.weightLogs) ? parsed.weightLogs : [],
       activeWorkout: parsed?.activeWorkout || null,
+      customModelEnabled: parsed?.customModelEnabled === true,
       reminder: parsed?.reminder || { enabled: false, time: '', lastNotifiedDay: null },
     };
     if (!hasValidStart) {
@@ -2239,6 +2290,21 @@ const SableGlobalStyles = () => (
       content: ''; position: absolute; inset: 0 0 -14px; z-index: -1; pointer-events: none;
       background: linear-gradient(180deg, rgba(13,16,15,.70), transparent);
     }
+    .nyx-cardio-meter {
+      display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 6px;
+      border: 1px solid rgba(190,173,255,.22); border-radius: 15px; text-align: left;
+      background: var(--sable-grain), linear-gradient(140deg, rgba(48,40,70,.94), rgba(23,20,34,.94));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 4px 14px rgba(0,0,0,.18);
+      backdrop-filter: blur(12px);
+    }
+    .nyx-heart-meter { width: 34px; height: 34px; flex: none; filter: drop-shadow(0 0 5px rgba(171,152,255,.22)); }
+    .nyx-heatmap-key {
+      position: fixed; bottom: 98px; left: max(20px, calc((100vw - 430px) / 2 + 16px)); z-index: 25;
+      display: flex; align-items: center; gap: 8px; border-radius: 12px; padding: 6px 9px;
+      color: #d5cfe5; font-size: 10px; background: rgba(25,22,36,.86);
+      border: 1px solid rgba(190,173,255,.16); backdrop-filter: blur(10px);
+    }
+    .nyx-heatmap-key i { width: 7px; height: 7px; border-radius: 50%; }
     .sable-nav {
       background-color: #201d2b; border-color: rgba(190,173,255,.18);
       box-shadow: 0 12px 38px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.08);
@@ -2889,10 +2955,17 @@ export default function App() {
     };
   }, [appData.reminder, appData.sessions]);
 
-  const dailyMuscleSets = useMemo(
-    () => getDailyMuscleSets(appData.sessions, draftExercises, localDayKey, Boolean(workoutStartedAt)),
+  const figureMuscles = useMemo(
+    () => getFigureMuscleDay(appData.sessions, draftExercises, localDayKey, Boolean(workoutStartedAt)),
     [appData.sessions, draftExercises, localDayKey, workoutStartedAt]
   );
+  const dailyMuscleSets = figureMuscles.counts;
+  const cardioProgress = useMemo(() => {
+    const sessions = workoutStartedAt ? [...appData.sessions, { date: new Date().toISOString(),
+      exercises: draftExercises.filter((ex) => ex.type === 'cardio' && ex.cardio?.completed) }] : appData.sessions;
+    return cardioGoal(appData.profile, latestWeight || appData.profile?.startingWeight, sessions);
+  }, [appData.profile, latestWeight, appData.sessions, draftExercises, workoutStartedAt, localDayKey]);
+  const [showCardioInfo, setShowCardioInfo] = useState(false);
 
   const weeklyStats = useMemo(() => {
     const sessions = appData.sessions.filter((session) => {
@@ -3311,6 +3384,7 @@ export default function App() {
           return nextUrl;
         });
         setCustomModelName(file.name);
+        setAppData((prev) => ({ ...prev, customModelEnabled: true }));
         setShowResetSheet(false);
         const persisted = await saveCustomModelToDB(file.name, buffer);
         showToast(persisted ? `Saved ${file.name}` : `Loaded ${file.name}`);
@@ -3341,6 +3415,7 @@ export default function App() {
     await deleteCustomModelFromDB();
     setCustomModelUrl(null);
     setCustomModelName('');
+    setAppData((prev) => ({ ...prev, customModelEnabled: false }));
     showToast('Reset to default figure');
   };
 
@@ -3438,7 +3513,7 @@ export default function App() {
           dailyMuscleSets={dailyMuscleSets}
           selectedMuscle={selectedMuscle}
           onSelectMuscle={setSelectedMuscle}
-          customModelUrl={customModelUrl}
+          customModelUrl={appData.customModelEnabled ? customModelUrl : null}
           defaultModelUrl={bundledModelUrl}
         />
       )}
@@ -3504,9 +3579,38 @@ export default function App() {
           </div>}
         </header>
 
-        {activeTab === 'home' && websiteApkUrl && (
-          <div className="px-5 pb-2 flex justify-end pointer-events-auto"><ApkDownloadLink /></div>
-        )}
+        {activeTab === 'home' && <div className="relative z-20 px-5 pb-2 flex items-start justify-between gap-2">
+          <button type="button" onClick={() => setShowCardioInfo(true)}
+            className="nyx-cardio-meter pointer-events-auto" aria-label={`Cardio ${cardioProgress.period}: ${cardioProgress.value} of ${cardioProgress.goal} ${cardioProgress.unit}`}>
+            <HeartMeter progress={cardioProgress.progress} />
+            <span><span className="block text-[12px] font-semibold text-[#ECEAE4]">Cardio</span>
+              <span className="block text-[10px] text-[#B8B1C7] whitespace-nowrap">{cardioProgress.personalized ? '~' : ''}{cardioProgress.value} / {cardioProgress.goal} {cardioProgress.unit}</span></span>
+          </button>
+          <ApkDownloadLink />
+        </div>}
+
+        {activeTab === 'home' && Object.values(dailyMuscleSets).some(Boolean) && <div className="nyx-heatmap-key">
+          <span>{figureMuscles.day === localDayKey ? 'Today' : formatShortDate(figureMuscles.day + 'T12:00:00')}</span>
+          <span className="flex items-center gap-2" aria-label="Green one set, orange two sets, red three or more sets">
+            {[[1, DAILY_MUSCLE_COLORS.green], [2, DAILY_MUSCLE_COLORS.orange], ['3+', DAILY_MUSCLE_COLORS.red]].map(([n, color]) =>
+              <span key={n} className="flex items-center gap-1"><i style={{ backgroundColor: color }} />{n}</span>)}
+          </span>
+        </div>}
+
+        {showCardioInfo && <div className="fixed inset-0 z-50 pointer-events-auto flex items-end justify-center bg-black/60" onClick={() => setShowCardioInfo(false)}>
+          <section role="dialog" aria-modal="true" aria-label="Cardio goal" onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[430px] p-5 rounded-t-3xl bg-[#1B1D1F] border border-white/[0.08] space-y-3">
+            <div className="flex items-center justify-between"><h2 className="text-[17px] font-semibold">Cardio goal</h2>
+              <button type="button" aria-label="Close cardio goal" onClick={() => setShowCardioInfo(false)} className="p-2"><X size={18} /></button></div>
+            <div className="flex items-center gap-3"><HeartMeter progress={cardioProgress.progress} />
+              <span className="text-[15px]">{cardioProgress.value} / {cardioProgress.goal} {cardioProgress.unit} · {cardioProgress.period}</span></div>
+            <p className="text-[13px] text-[#B8B1C7]">{cardioProgress.personalized
+              ? 'This estimated weekly energy goal uses your age, height and weight with a moderate activity reference. It is not a safe exercise limit.'
+              : cardioProgress.period === 'Today' ? 'This daily activity goal uses minutes. It is not an exercise limit.'
+              : 'This activity goal uses minutes. Vigorous minutes count twice toward the weekly goal. It is not an exercise limit.'}</p>
+            <button type="button" onClick={() => setShowCardioInfo(false)} className="w-full py-3 rounded-2xl bg-[#C4B6FF] text-[#0E0F10] font-semibold">Done</button>
+          </section>
+        </div>}
 
         {/* ================================================================ */}
         {/* MAIN CONTENT AREA (Workout & Stats Views)                        */}
@@ -3844,7 +3948,7 @@ export default function App() {
             {activeTab === 'recap' && (() => {
               const session = appData.sessions.find((s) => s.id === recapSessionId);
               return session ? <WorkoutRecap session={session} previous={findPreviousWorkout(session, appData.sessions)}
-                figureUrl={bundledModelUrl} customModelUrl={customModelUrl}
+                figureUrl={bundledModelUrl} customModelUrl={appData.customModelEnabled ? customModelUrl : null}
                 onDelete={recapFromHistory ? () => {
                   if (!window.confirm('Delete this saved workout record?')) return;
                   handleDeleteSession(session.id);
@@ -4534,6 +4638,11 @@ export default function App() {
                   )}
                 </button>
 
+                {customModelUrl && <button type="button"
+                  onClick={() => setAppData((prev) => ({ ...prev, customModelEnabled: !prev.customModelEnabled }))}
+                  className="w-full px-4 py-3 rounded-2xl bg-[#1B1D1F] border border-white/[0.06] text-left text-[13px] text-[#D4CAFF]">
+                  {appData.customModelEnabled ? 'Use NYX figure' : 'Use saved figure'}
+                </button>}
                 {customModelUrl && (
                   <button
                     type="button"
