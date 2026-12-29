@@ -1,17 +1,31 @@
-# NYX source project
+# NYX Fitness
 
-`tracker/` contains the React tracker and the website source in `tracker/site/`. `android-shell/` contains the Android project.
+NYX is a workout tracker with a rotatable 3D muscle map, set logging, session summaries, training history and local reminders.
 
-## Build the website and tracker
+## Project layout
 
-From `tracker/`, run `npm ci`, `npm test`, `npm run build -- --outDir dist-next`, then `npx vite build --config site/vite.config.js`. The website is in `site-dist/` and the tracker is in `dist-next/`.
+- `website/` is the ready-to-host landing site, web tracker and Android APK download.
+- `tracker/` contains the React and Vite tracker and landing-page source.
+- `android-shell/` contains the Capacitor Android project.
+
+## Vercel
+
+Set the Vercel project Root Directory to the repository root. The root `vercel.json` serves `website/` as the landing page. The tracker is at `/app/` and the APK at `/downloads/NYX-Fitness-Android.apk`.
+
+## Preview locally
+
+From the repository root, run `python -m http.server 8080 --directory website` and open `http://localhost:8080/`.
+
+## Build the tracker and landing page
+
+From `tracker/`, run `npm ci`, `npm test`, `npm run build -- --outDir dist-next`, then `npx vite build --config site/vite.config.js`.
+
+Copy `dist-next/` into `website/app/` and `site-dist/` into `website/`, keeping the Android installer at `website/downloads/NYX-Fitness-Android.apk`.
 
 ## Build Android
 
-Install JDK 17 and Android SDK platform 34 and build tools 34.0.0. From `android-shell/`, run `npm ci`, copy the contents of `../tracker/dist-next/` into a new `www-current/` directory, then run `npx cap sync android`. From `android-shell/android/`, run `gradlew.bat assembleRelease` on Windows or `./gradlew assembleRelease` on macOS or Linux.
+Install JDK 17 and Android SDK platform 34 with build tools 34.0.0. From `android-shell/`, run `npm ci`, copy the tracker build into `www-current/`, and run `npx cap sync android`. From `android-shell/android/`, run `gradlew.bat assembleRelease` on Windows or `./gradlew assembleRelease` on macOS or Linux.
 
-The resulting release APK is unsigned. Sign it with the same key used for previous NYX releases. The separately provided private signing kit contains the key and password. Keep it private and backed up.
+The release APK is unsigned until signed with the project's private release key. Keep that key and its password private and use the same key for future updates.
 
-## Assemble the website
-
-Place the contents of `tracker/dist-next/` in `site-dist/app/` and the signed APK at `site-dist/downloads/NYX-Fitness-Android.apk`. Upload the contents of `site-dist/` to an HTTPS static host.
+Workout data is stored on each device and does not sync between installations.
