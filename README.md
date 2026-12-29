@@ -38,4 +38,4 @@ For Android, download the new APK and install it over the existing NYX app. Do n
 
 ## Cardio estimates
 
-Distance is calculated from time and pace or speed, or entered directly. Calorie estimates use the latest saved body weight and activity effort. Walking and running with a suitable speed and nonnegative incline use a treadmill oxygen-cost equation. Other estimates use activity values from the [2024 Adult Compendium](https://pacompendium.com/). Estimates include resting energy and vary between individuals.
+Distance is calculated from time and speed, or entered directly. Walking, running, hiking and cycling use km/h. Swimming and rowing use minutes per 100 m and 500 m respectively. Older pace entries remain readable. Calorie estimates use the latest saved body weight and activity effort. Walking and running with a suitable speed and nonnegative incline use a treadmill oxygen-cost equation. Other estimates use activity values from the [2024 Adult Compendium](https://pacompendium.com/). Estimates include resting energy and vary between individuals.

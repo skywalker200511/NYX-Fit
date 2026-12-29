@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CARDIO_ACTIVITIES, emptyCardio, estimateCardio, parsePace, validCardio, summarizeCardio } from '../src/cardio.mjs';
+import { CARDIO_ACTIVITIES, emptyCardio, estimateCardio, parsePace, validCardio, summarizeCardio, displaySpeed } from '../src/cardio.mjs';
 
 test('pace converts to distance for walking and swimming', () => {
   assert.equal(parsePace('6:30'), 6.5);
@@ -34,4 +34,12 @@ test('invalid entries cannot be completed and summaries use saved estimates', ()
   assert.equal(validCardio({ duration: 10, pace: '5:30', incline: 2 }, 'running'), true);
   assert.deepEqual(summarizeCardio([{ type: 'cardio', cardio: { duration: 20, calories: 120, distanceKm: 2 } }, { sets: [] }]),
     { count: 1, minutes: 20, calories: 120, distanceKm: 2 });
+});
+
+test('walking and running accept km/h and preserve old pace records', () => {
+  assert.equal(estimateCardio('walking', { duration: 30, speed: 5, incline: 5 }, 75).distanceKm, 2.5);
+  assert.equal(estimateCardio('running', { duration: 30, speed: 10 }, 75).distanceKm, 5);
+  assert.equal(displaySpeed({ speed: '', pace: '12:00' }), '5');
+  assert.equal(displaySpeed({ speed: '', pace: '6:00' }), '10');
+  assert.equal(estimateCardio('walking', { duration: 30, pace: '12:00' }, 75).distanceKm, 2.5);
 });

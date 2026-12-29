@@ -3,7 +3,7 @@ import * as ThreeModule from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { CARDIO_ACTIVITIES, getCardioActivity, emptyCardio, estimateCardio, validCardio, summarizeCardio } from './cardio.mjs';
+import { CARDIO_ACTIVITIES, getCardioActivity, emptyCardio, estimateCardio, validCardio, summarizeCardio, displaySpeed } from './cardio.mjs';
 import { buildWorkoutDraft } from './workout-prefill.mjs';
 import {
   Home,
@@ -2049,8 +2049,8 @@ const CardioCard = ({ exercise, weight, started, onUpdate, onToggle, onRemove })
             <option value="easy">Easy</option><option value="moderate">Moderate</option><option value="vigorous">Vigorous</option>
           </select>
         </label>
-        {activity.unit && activity.unit !== 'speed' && field(`Pace (${activity.unit}, mm:ss)`, 'pace', { type: 'text', inputMode: 'text' })}
-        {activity.unit === 'speed' && field('Speed (km/h)', 'speed', { type: 'number', inputMode: 'decimal', min: '0', step: 'any' })}
+        {activity.speedInput && field('Speed (km/h)', 'speed', { type: 'number', inputMode: 'decimal', min: '0', step: 'any', value: displaySpeed(data) })}
+        {!activity.speedInput && activity.unit && field(`Pace (min/${activity.unit === '100m' ? '100 m' : '500 m'}, mm:ss)`, 'pace', { type: 'text', inputMode: 'text' })}
         {activity.unit && field(`Distance (${distanceUnit})`, 'distance', { type: 'number', inputMode: 'decimal', min: '0', step: 'any',
           value: data.pace || data.speed ? (estimate?.distanceKm == null ? '' : Math.round(estimate.distanceKm * (distanceUnit === 'm' ? 1000 : 1) * 100) / 100) : data.distance || '',
           disabled: data.completed || Boolean(data.pace || data.speed) })}
@@ -2959,6 +2959,7 @@ export default function App() {
     setDraftExercises((prev) => prev.map((ex) => ex.id === exId
       ? { ...ex, cardio: { ...ex.cardio,
         ...((field === 'pace' || field === 'speed') && value ? { distance: '' } : {}),
+        ...(field === 'speed' ? { pace: '', distance: '' } : {}),
         ...(field === 'distance' && value ? { pace: '', speed: '' } : {}), [field]: value } } : ex));
   };
 

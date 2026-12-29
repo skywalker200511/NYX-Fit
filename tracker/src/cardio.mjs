@@ -1,15 +1,15 @@
 // MET values are drawn from the 2024 Adult Compendium of Physical Activities.
 // https://pacompendium.com/ (walking, running, bicycling, water and conditioning).
 export const CARDIO_ACTIVITIES = [
-  { id: 'walking', name: 'Walking', unit: 'km', incline: true, met: [2.8, 3.8, 4.8] },
-  { id: 'running', name: 'Running', unit: 'km', incline: true, met: [6.5, 8.5, 11] },
+  { id: 'walking', name: 'Walking', unit: 'km', speedInput: true, incline: true, met: [2.8, 3.8, 4.8] },
+  { id: 'running', name: 'Running', unit: 'km', speedInput: true, incline: true, met: [6.5, 8.5, 11] },
   { id: 'swimming', name: 'Swimming', unit: '100m', met: [4.8, 5.8, 9.8] },
-  { id: 'cycling', name: 'Cycling', unit: 'speed', met: [4.3, 7, 10] },
+  { id: 'cycling', name: 'Cycling', unit: 'speed', speedInput: true, met: [4.3, 7, 10] },
   { id: 'rowing', name: 'Rowing', unit: '500m', met: [5, 7.5, 11] },
   { id: 'elliptical', name: 'Elliptical', met: [5, 5, 9] },
   { id: 'stairs', name: 'Stair climber', met: [4.5, 6.8, 9.3] },
   { id: 'rope', name: 'Jump rope', met: [8.8, 11, 12.3] },
-  { id: 'hiking', name: 'Hiking', unit: 'km', met: [3.8, 5.3, 7.8] },
+  { id: 'hiking', name: 'Hiking', unit: 'km', speedInput: true, met: [3.8, 5.3, 7.8] },
   { id: 'dance', name: 'Dance cardio', met: [4.8, 7.3, 8] },
   { id: 'ski', name: 'Ski erg', met: [6.8, 10.5, 18] },
   { id: 'water', name: 'Water aerobics', met: [3.5, 5.5, 7.5] },
@@ -24,6 +24,13 @@ export function parsePace(value) {
   return Number(match[1]) + Number(match[2]) / 60;
 }
 
+// Existing sessions may contain min/km pace. Display their equivalent speed.
+export function displaySpeed(data = {}) {
+  if (data.speed !== '' && data.speed != null) return data.speed;
+  const pace = parsePace(data.pace);
+  return pace ? String(Math.round(6000 / pace) / 100) : '';
+}
+
 export function estimateCardio(activityId, data = {}, weightKg) {
   const activity = getCardioActivity(activityId);
   const minutes = Number(data.duration);
@@ -31,7 +38,7 @@ export function estimateCardio(activityId, data = {}, weightKg) {
   const effort = Math.max(0, ['easy', 'moderate', 'vigorous'].indexOf(data.effort));
   const pace = parsePace(data.pace);
   const unitKm = { km: 1, '100m': 0.1, '500m': 0.5 }[activity.unit];
-  let speed = activity.unit === 'speed' ? Number(data.speed) : pace && unitKm ? unitKm * 60 / pace : 0;
+  let speed = activity.speedInput && Number(data.speed) > 0 ? Number(data.speed) : pace && unitKm ? unitKm * 60 / pace : 0;
   const manualKm = Number(data.distance) * (activity.unit === '100m' || activity.unit === '500m' ? 0.001 : 1);
   if (!(speed > 0) && activity.unit && manualKm > 0) speed = manualKm * 60 / minutes;
   const distanceKm = activity.unit ? (speed > 0 ? speed * minutes / 60 : null) : null;
