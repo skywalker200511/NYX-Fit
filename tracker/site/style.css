@@ -60,6 +60,7 @@ h2 { font-size: clamp(26px, 3.2vw, 43px); letter-spacing: -.045em; font-weight: 
 .download-panel { display: grid; grid-template-columns: 1fr .85fr; gap: 36px; align-items: center; padding: clamp(24px, 4vw, 48px); border: 1px solid #4b3c66; border-radius: 26px; background: radial-gradient(ellipse at 0 0, #32244b, transparent 65%), #1a1527; }
 .download-panel h2 { margin: 14px 0 9px; }
 .download-panel .button { margin-top: 20px; }
+.release-file { margin-top: 9px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .install-help { border: 1px solid var(--line); background: #171222a0; border-radius: 17px; padding: 20px; }
 .device-tabs { display: flex; gap: 5px; margin: 12px 0; flex-wrap: wrap; }
 .device-tabs button { color: #bdb4cf; border: 1px solid transparent; background: transparent; padding: 7px 11px; border-radius: 8px; font-size: 13px; }

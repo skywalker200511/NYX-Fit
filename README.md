@@ -10,7 +10,7 @@ NYX is a workout tracker with a rotatable 3D muscle map, set logging, session su
 
 ## Vercel
 
-Set the Vercel project Root Directory to the repository root. The root `vercel.json` serves `website/` as the landing page. The tracker is at `/app/` and the APK at `/downloads/NYX-Fitness-Android.apk`.
+Set the Vercel project Root Directory to the repository root. The root `vercel.json` serves `website/` as the landing page. The tracker is at `/app/` and the current APK at `/downloads/v1.4-NYX-Fitness-Android.apk`.
 
 ## Preview locally
 
@@ -20,7 +20,7 @@ From the repository root, run `python -m http.server 8080 --directory website` a
 
 From `tracker/`, run `npm ci`, `npm test`, `npm run build -- --outDir dist-next --emptyOutDir`, then `npx vite build --config site/vite.config.js`. The tracker build generates its offline worker automatically.
 
-Copy `dist-next/` into `website/app/` and `site-dist/` into `website/`, keeping the Android installer at `website/downloads/NYX-Fitness-Android.apk`.
+Copy `dist-next/` into `website/app/` and `site-dist/` into `website/`. The version and APK filename used by the website and web tracker are set in `tracker/release.json`. Put the matching signed APK in `website/downloads/`. The unversioned filename is retained for older links.
 
 ## Build Android
 

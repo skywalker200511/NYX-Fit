@@ -2,6 +2,7 @@ import './style.css';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import figureUrl from '../src/assets/anatomical_figure.glb?url';
+import release from '../release.json';
 
 const instructions = {
   android: 'Download the APK, open it, and follow Android’s installation prompts.',
@@ -14,9 +15,11 @@ document.querySelectorAll('[data-device]').forEach((button) => {
     document.querySelector('#install-instructions').textContent = instructions[button.dataset.device];
     const action = document.querySelector('#download-action');
     const android = button.dataset.device === 'android';
-    action.href = android ? './downloads/NYX-Fitness-Android.apk' : './app/?install=1';
+    document.querySelector('.release-file').hidden = !android;
+    action.href = android ? `./downloads/${release.apk}` : './app/?install=1';
     action.toggleAttribute('download', android);
-    action.textContent = android ? 'Download APK ↓' : 'Open NYX ↗';
+    if (android) action.download = release.apk;
+    action.textContent = android ? `Download APK ${release.version} ↓` : 'Open NYX ↗';
   });
 });
 

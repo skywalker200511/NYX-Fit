@@ -6,6 +6,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { CARDIO_ACTIVITIES, getCardioActivity, emptyCardio, estimateCardio, validCardio, summarizeCardio, displaySpeed } from './cardio.mjs';
 import { buildWorkoutDraft } from './workout-prefill.mjs';
 import { cardioGoal } from './cardio-goal.mjs';
+import release from '../release.json';
 import {
   Home,
   Dumbbell,
@@ -48,14 +49,14 @@ const makeCardioExercise = (activityId) => ({
 
 // The website places the tracker in /app/ and the Android installer in /downloads/.
 const websiteApkUrl = !Capacitor.isNativePlatform() && /\/app\/(?:index\.html)?$/.test(window.location.pathname)
-  ? new URL('../downloads/NYX-Fitness-Android.apk', document.baseURI).href
+  ? new URL(`../downloads/${release.apk}`, document.baseURI).href
   : null;
 
 function ApkDownloadLink() {
   if (!websiteApkUrl) return null;
   return (
-    <a href={websiteApkUrl} download className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-[#29233D] border border-[#AB98FF]/30 text-[#D4CAFF] text-[12px] font-semibold pointer-events-auto hover:bg-[#342b4b] transition-colors">
-      <Download size={14} aria-hidden="true" /> Download app
+    <a href={websiteApkUrl} download={release.apk} className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-[#29233D] border border-[#AB98FF]/30 text-[#D4CAFF] text-[12px] font-semibold pointer-events-auto hover:bg-[#342b4b] transition-colors">
+      <Download size={14} aria-hidden="true" /> Download {release.version}
     </a>
   );
 }
