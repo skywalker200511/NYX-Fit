@@ -641,22 +641,29 @@ const completedWorkoutSets = (exercise) => (exercise.sets || []).filter((set) =>
 const getWorkoutMetrics = (exercises = []) => {
   const muscles = Object.fromEntries(MUSCLE_GROUPS.map((muscle) => [muscle, 0]));
   const byExercise = Object.create(null);
-  let sets = 0;
+  let sets = 0, volume = 0;
   exercises.forEach((exercise) => {
+    if (exercise.type === 'cardio') return;
     const done = completedWorkoutSets(exercise);
     const key = workoutExerciseKey(exercise.name);
-    const item = byExercise[key] || { name: exercise.name, muscle: exercise.muscle, sets: 0, reps: 0, bestWeight: 0 };
+    const item = byExercise[key] || { name: exercise.name, muscle: exercise.muscle, sets: 0, reps: 0, bestWeight: 0, volume: 0 };
     done.forEach((set) => {
-      const weight = Math.max(0, Number(set.weight) || 0);
-      const reps = Math.max(0, Number(set.reps) || 0);
+      const rawWeight = Number(set.weight), rawReps = Number(set.reps);
+      const weight = Number.isFinite(rawWeight) ? Math.max(0, rawWeight) : 0;
+      const reps = Number.isFinite(rawReps) ? Math.max(0, rawReps) : 0;
       sets += 1;
       if (Object.prototype.hasOwnProperty.call(muscles, exercise.muscle)) muscles[exercise.muscle] += 1;
+      const lifted = weight * reps;
+      volume += lifted;
+      item.volume += lifted;
       item.sets += 1; item.reps += reps; item.bestWeight = Math.max(item.bestWeight, weight);
     });
     if (done.length) byExercise[key] = item;
   });
-  return { sets, muscles, byExercise };
+  return { sets, volume: roundWorkoutValue(volume), muscles, byExercise };
 };
+
+const formatLifted = (value) => `${roundWorkoutValue(value).toLocaleString(undefined, { maximumFractionDigits: 1 })} kg`;
 
 const findPreviousWorkout = (session, sessions) => {
   const time = new Date(session.date).getTime();
@@ -2121,6 +2128,9 @@ const CardioCard = ({ exercise, weight, started, onUpdate, onToggle, onRemove })
 
 const WorkoutRecap = ({ session, previous, figureUrl, customModelUrl, onDone, onDelete }) => {
   const recap = session.recap?.version === 2 ? session.recap : buildWorkoutRecap(session, previous);
+  const lifted = getWorkoutMetrics(session.exercises).volume;
+  const previousLifted = previous ? getWorkoutMetrics(previous.exercises).volume : null;
+  const volumeChange = previousLifted == null ? null : roundWorkoutValue(lifted - previousLifted);
   const cardio = (session.exercises || []).filter((exercise) => exercise.type === 'cardio');
   return (
     <div className="space-y-4">
@@ -2140,6 +2150,11 @@ const WorkoutRecap = ({ session, previous, figureUrl, customModelUrl, onDone, on
             </div>
           ))}
         </div>
+        {recap.sets > 0 && <div className="flex items-center justify-between gap-2 text-[12px] text-[#8A8D8F]">
+          <span>Total lifted</span><span className="font-mono text-[#B8B1C7]">{formatLifted(lifted)}
+            {volumeChange != null && volumeChange !== 0 && <span className="ml-2" style={{ color: volumeChange > 0 ? '#79D79F' : '#8A8D8F' }}>
+              {volumeChange > 0 ? '+' : '−'}{formatLifted(Math.abs(volumeChange))}</span>}</span>
+        </div>}
         <div className="flex flex-wrap gap-2">
           {MUSCLE_GROUPS.filter((m) => recap.muscles[m] > 0).map((m) => (
             <span key={m} className="sable-muscle-chip">
@@ -2296,6 +2311,10 @@ const SableGlobalStyles = () => (
       background: var(--sable-grain), linear-gradient(140deg, rgba(48,40,70,.94), rgba(23,20,34,.94));
       box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 4px 14px rgba(0,0,0,.18);
       backdrop-filter: blur(12px);
+    }
+    .nyx-cardio-anchor {
+      position: fixed; z-index: 30; top: calc(env(safe-area-inset-top, 0px) + 64px);
+      left: max(20px, calc((100vw - 430px) / 2 + 16px)); pointer-events: auto;
     }
     .nyx-heart-meter { width: 34px; height: 34px; flex: none; filter: drop-shadow(0 0 5px rgba(171,152,255,.22)); }
     .nyx-heatmap-key {
@@ -2711,7 +2730,7 @@ export default function App() {
 
   // Stats State
   const [selectedExerciseName, setSelectedExerciseName] = useState('');
-  const [chartMetric, setChartMetric] = useState('weight'); // 'weight' | 'reps'
+  const [chartMetric, setChartMetric] = useState('volume');
 
   // Bottom Sheets
   const [showWeightSheet, setShowWeightSheet] = useState(false);
@@ -2985,21 +3004,21 @@ export default function App() {
   }, [appData.sessions, appData.splits]);
 
   useEffect(() => {
-    if (allExerciseNames.length === 0) {
-      if (selectedExerciseName) setSelectedExerciseName('');
-    } else if (!selectedExerciseName || !allExerciseNames.includes(selectedExerciseName)) {
-      setSelectedExerciseName(allExerciseNames[0]);
+    if (selectedExerciseName && !allExerciseNames.includes(selectedExerciseName)) {
+      setSelectedExerciseName('');
+      setChartMetric('volume');
     }
   }, [allExerciseNames, selectedExerciseName]);
 
   const exerciseChartData = useMemo(() => {
-    if (!selectedExerciseName) return [];
     const key = workoutExerciseKey(selectedExerciseName);
     return [...appData.sessions].sort((a, b) => new Date(a.date) - new Date(b.date))
       .flatMap((session) => {
-        const metric = getWorkoutMetrics(session.exercises).byExercise[key];
+        const totals = getWorkoutMetrics(session.exercises);
+        if (!selectedExerciseName) return totals.sets ? [{ date: formatShortDate(session.date), volume: totals.volume }] : [];
+        const metric = totals.byExercise[key];
         return metric ? [{ date: formatShortDate(session.date), weight: metric.bestWeight,
-          reps: metric.reps }] : [];
+          reps: metric.reps, volume: roundWorkoutValue(metric.volume) }] : [];
       });
   }, [appData.sessions, selectedExerciseName]);
 
@@ -3579,13 +3598,15 @@ export default function App() {
           </div>}
         </header>
 
-        {activeTab === 'home' && <div className="relative z-20 px-5 pb-2 flex items-start justify-between gap-2">
+        {activeTab === 'home' && <div className="nyx-cardio-anchor">
           <button type="button" onClick={() => setShowCardioInfo(true)}
             className="nyx-cardio-meter pointer-events-auto" aria-label={`Cardio ${cardioProgress.period}: ${cardioProgress.value} of ${cardioProgress.goal} ${cardioProgress.unit}`}>
             <HeartMeter progress={cardioProgress.progress} />
             <span><span className="block text-[12px] font-semibold text-[#ECEAE4]">Cardio</span>
               <span className="block text-[10px] text-[#B8B1C7] whitespace-nowrap">{cardioProgress.personalized ? '~' : ''}{cardioProgress.value} / {cardioProgress.goal} {cardioProgress.unit}</span></span>
           </button>
+        </div>}
+        {activeTab === 'home' && <div className="relative z-20 px-5 pb-2 flex justify-end">
           <ApkDownloadLink />
         </div>}
 
@@ -3967,7 +3988,7 @@ export default function App() {
                   <h2 className="text-[16px] font-semibold">This week</h2>
                   <div className="grid grid-cols-2 gap-2">
                     {[
-                      ['Workouts', weeklyStats.workouts], ['Sets', weeklyStats.sets]
+                      ['Workouts', weeklyStats.workouts], ['Sets', weeklyStats.sets], ['Total lifted', formatLifted(weeklyStats.volume)]
                     ].map(([label, value]) => (
                       <div key={label} className="rounded-xl bg-[#151718] p-2.5">
                         <div className="text-[11px] text-[#8A8D8F]">{label}</div>
@@ -4003,33 +4024,31 @@ export default function App() {
 
                 {/* Exercise Progression Line Chart */}
                 <section className="p-4 rounded-2xl bg-[#1B1D1F] border border-white/[0.06] space-y-4">
-                  <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[16px] font-semibold">Training progress</h2>
+                  <div className="flex flex-col gap-2">
                     <div className="relative min-w-0 flex-1">
                       <select
                         value={selectedExerciseName}
-                        onChange={(e) => setSelectedExerciseName(e.target.value)}
-                        disabled={allExerciseNames.length === 0}
+                        onChange={(e) => { setSelectedExerciseName(e.target.value); if (!e.target.value) setChartMetric('volume'); }}
                         aria-label="Select exercise progression chart"
                         className="w-full appearance-none bg-[#151718] border border-white/[0.06] rounded-xl pl-3 pr-8 py-2 text-[13px] font-medium text-[#ECEAE4] focus:outline-none disabled:text-[#8A8D8F]"
                       >
-                        {allExerciseNames.length === 0 ? (
-                          <option value="">No exercises yet</option>
-                        ) : (
-                          allExerciseNames.map((name) => (
+                        <option value="">All workouts</option>
+                        {allExerciseNames.map((name) => (
                             <option key={name} value={name} className="bg-[#151718]">
                               {name}
                             </option>
-                          ))
-                        )}
+                          ))}
                       </select>
                       <ChevronDown className="w-3.5 h-3.5 text-[#8A8D8F] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
                     </div>
 
-                    <div className="flex items-center p-0.5 rounded-full bg-[#151718] border border-white/[0.06] shrink-0">
+                    <div className="flex items-center self-start p-0.5 rounded-full bg-[#151718] border border-white/[0.06] shrink-0">
                       {[
+                        { id: 'volume', label: 'Volume' },
                         { id: 'weight', label: 'Weight' },
                         { id: 'reps', label: 'Reps' },
-                      ].map((tab) => (
+                      ].filter((tab) => selectedExerciseName || tab.id === 'volume').map((tab) => (
                         <button
                           key={tab.id}
                           type="button"
@@ -4045,6 +4064,15 @@ export default function App() {
                       ))}
                     </div>
                   </div>
+                  {chartMetric === 'volume' && <div className="text-[11px] text-[#8A8D8F]">Weight × reps per session</div>}
+                  {chartMetric === 'volume' && exerciseChartData.length > 0 && <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-mono text-[17px] text-[#ECEAE4]">{formatLifted(exerciseChartData.at(-1).volume)}</span>
+                    {exerciseChartData.length > 1 && (() => {
+                      const change = roundWorkoutValue(exerciseChartData.at(-1).volume - exerciseChartData.at(-2).volume);
+                      return <span className="text-[11px]" style={{ color: change > 0 ? '#79D79F' : '#8A8D8F' }}>
+                        {change > 0 ? '+' : change < 0 ? '−' : ''}{formatLifted(Math.abs(change))} vs previous</span>;
+                    })()}
+                  </div>}
 
                   {exerciseChartData.length === 0 ? (
                     <div className="h-44 rounded-xl bg-[#151718] border border-white/[0.04] flex items-center justify-center text-[13px] text-[#8A8D8F]">

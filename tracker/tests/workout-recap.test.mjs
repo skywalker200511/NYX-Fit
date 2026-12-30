@@ -14,9 +14,21 @@ test('metrics count completed sets and primary muscle once per set', () => {
   const result = getWorkoutMetrics([exercise(50, 10), exercise(100, 5, { completed: false }), exercise(60, 8)]);
   assert.equal(result.sets, 2);
   assert.equal(result.byExercise['bench press'].reps, 18);
-  assert.equal('volume' in result, false);
+  assert.equal(result.volume, 980);
+  assert.equal(result.byExercise['bench press'].volume, 980);
   assert.equal(result.muscles.Chest, 2);
   assert.equal(result.byExercise['bench press'].bestWeight, 60);
+});
+test('volume uses completed saved sets and excludes cardio and invalid weights', () => {
+  const result = getWorkoutMetrics([
+    { name: 'Squat', muscle: 'Quads', sets: [{ weight: '80', reps: '5' }, { weight: 90, reps: 4, completed: true }, { weight: 100, reps: 2, completed: false }] },
+    { name: 'Row', sets: [{ weight: 12.5, reps: 8 }, { weight: 'bad', reps: 10 }, { weight: Infinity, reps: 1 }] },
+    { type: 'cardio', name: 'Walking', sets: [{ weight: 100, reps: 10 }] }
+  ]);
+  assert.equal(result.volume, 860);
+  assert.equal(result.byExercise.squat.volume, 760);
+  assert.equal(result.byExercise.row.volume, 100);
+  assert.equal(result.sets, 5);
 });
 test('recap compares against the latest matching workout and records elapsed time', () => {
   const previous = { id: 'a', splitId: 'push', splitName: 'Push', date: '2026-12-20T12:00:00Z', exercises: [exercise(50, 10)] };

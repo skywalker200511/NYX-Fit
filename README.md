@@ -34,7 +34,7 @@ Workout data is stored on each device and does not sync between installations.
 
 For the web tracker, open the same Vercel address and refresh after deployment. Browser data belongs to that address. Changing the address or clearing site data will not carry it over.
 
-For Android, download the new APK and install it over the existing NYX app. Do not uninstall the old app first. Version 1.3 uses the same application ID and release signing key as earlier NYX releases, with a higher version code.
+For Android, download the new APK and install it over the existing NYX app. Do not uninstall the old app first. Version 1.4 uses the same application ID and release signing key as earlier NYX releases, with a higher version code.
 
 ## Cardio estimates
 
@@ -43,3 +43,5 @@ Distance is calculated from time and speed, or entered directly. Walking, runnin
 The home heart shows progress toward an illustrative weekly energy goal for ages 19–78. It uses the midpoint of the two [Mifflin–St Jeor resting-energy equations](https://pubmed.ncbi.nlm.nih.gov/2305711/), with a 4-MET, 150-minute weekly reference. It is a display estimate, not a medical limit. The time-based fallback uses daily minutes for users under 18 and weekly moderate-equivalent minutes otherwise. The reference activity durations follow the [CDC activity guidelines](https://www.cdc.gov/physical-activity/media/pdfs/Physical_Activity_Guidelines_2nd_edition.pdf).
 
 The figure shows today's completed sets, or the most recent training day if today has none. Its key identifies the displayed date and the green, orange and red set thresholds. NYX uses the bundled figure by default. A previously saved custom figure remains available in Settings.
+
+Training volume is the sum of weight in kilograms multiplied by repetitions for each completed strength set. Reports and the progress chart calculate it from saved sets, including older sessions. The chart can show all workouts or an individual exercise. Bodyweight movements without a logged external weight contribute zero to volume.
